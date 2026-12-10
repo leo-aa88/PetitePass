@@ -59,7 +59,7 @@ Click **Save**. The row appears with the password masked (`•••••••
 
 ## 5. Edit and delete
 
-- **Edit:** double-click a row to edit that entry — its name is locked, and you change the username and/or password. (Right-click → **Update password** opens the same dialog with an editable name field, where the name you type is used to look up the entry.) Leaving a field blank keeps the current value.
+- **Edit:** double-click a row to edit that entry — its name is locked and its current username is pre-filled, so clearing the username field removes the username while leaving the password field blank keeps the current password. (Right-click → **Update password** opens the same dialog with an editable name field and blank username/password fields, where leaving a field blank keeps the current value.)
 - **Delete:** right-click → **Delete password**. You will be asked to confirm — deletion is permanent.
 
 ## 6. Generate a strong password
