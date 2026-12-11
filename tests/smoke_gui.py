@@ -25,7 +25,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from PyQt5.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 # Stub modal dialogs so slots don't block waiting for a human.
-QMessageBox.information = staticmethod(lambda *a, **k: QMessageBox.Ok)
+_info_messages = []
+
+
+def _stub_info(parent, title, text, *a, **k):
+    _info_messages.append((title, text))
+    return QMessageBox.Ok
+
+
+QMessageBox.information = staticmethod(_stub_info)
 QMessageBox.warning = staticmethod(lambda *a, **k: QMessageBox.Ok)
 QMessageBox.critical = staticmethod(lambda *a, **k: QMessageBox.Ok)
 QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.Yes)
@@ -37,6 +45,7 @@ from petitepass.gui.deletePasswordDialog import DeletePasswordDialog  # noqa: E4
 from petitepass.gui.mainWindow import MainWindow  # noqa: E402
 from petitepass.gui.modifyMasterPasswordDialog import ModifyMasterPasswordDialog  # noqa: E402
 from petitepass.gui.passwordDialog import PasswordDialog  # noqa: E402
+from petitepass.gui.updatePasswordDialog import UpdatePasswordDialog  # noqa: E402
 
 MASTER = "correct horse battery staple 7"
 NEW_MASTER = "an even longer new passphrase 42"
@@ -170,6 +179,37 @@ except VaultAuthError:
 VAULT.open(NEW_MASTER)
 check("new master opens; data survived",
       Password.get(Password.name == "github").password == "s3cr'et\"\\pw")
+
+# 7b. UpdatePasswordDialog: unchanged submit is not reported as success;
+#     clearing username in row-edit mode clears it; blank username in
+#     lookup-by-name mode preserves the existing username.
+_info_messages.clear()
+ud_noop = UpdatePasswordDialog(win, name="github", username="me@example.com")
+ud_noop.updatePassword()
+check("unchanged UpdatePasswordDialog does not report success",
+      all(title != "Success" for title, _ in _info_messages)
+      and VAULT.list_credentials()[0].updated == "")
+
+_info_messages.clear()
+ud_clear = UpdatePasswordDialog(win, name="github", username="me@example.com")
+ud_clear.usernameField.setText("")
+ud_clear.updatePassword()
+check("row-edit UpdatePasswordDialog clears username and preserves password",
+      any(title == "Success" for title, _ in _info_messages)
+      and VAULT.list_credentials()[0].username == ""
+      and VAULT.get_password("github") == "s3cr'et\"\\pw")
+
+# Re-set username, then update password via context-menu mode with blank username.
+ud_set = UpdatePasswordDialog(win, name="github", username="")
+ud_set.usernameField.setText("me@example.com")
+ud_set.updatePassword()
+ud_lookup = UpdatePasswordDialog(win)
+ud_lookup.nameField.setText("github")
+ud_lookup.passwordField.setText("updated-secret")
+ud_lookup.updatePassword()
+check("lookup-mode UpdatePasswordDialog with blank username keeps username",
+      VAULT.list_credentials()[0].username == "me@example.com"
+      and VAULT.get_password("github") == "updated-secret")
 
 # 8. Delete (auto-confirmed) removes the row.
 dd = DeletePasswordDialog(win)
