@@ -1,8 +1,8 @@
 # Development / CI tooling. Not required to run PetitePass.
 -r requirements.txt
 pytest==9.2.0
-ruff==0.17.7
+ruff==0.17.8
 pip-audit==2.10.1
-mypy==2.4.1
+mypy==2.5.0
 # Used by `make build` to produce the standalone binary.
 pyinstaller==6.22.3
