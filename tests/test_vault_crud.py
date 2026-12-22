@@ -96,8 +96,9 @@ def test_never_updated_credential_has_empty_updated_not_none(vault):
 
 def test_updated_is_populated_after_update(vault):
     vault.add("github", "me", "s3cret")
-    vault.update("github", "", "newpw")
+    assert vault.update("github", None, "newpw") is True
     cred = vault.list_credentials()[0]
+    assert cred.username == "me"
     assert cred.updated not in ("", "None")
 
 
@@ -128,21 +129,64 @@ def test_add_empty_name_or_password_rejected(vault):
 
 def test_update_changes_fields(vault):
     vault.add("github", "old", "oldpw")
-    vault.update("github", "new@example.com", "newpw")
+    assert vault.update("github", "new@example.com", "newpw") is True
     assert vault.get_password("github") == "newpw"
     assert vault.list_credentials()[0].username == "new@example.com"
 
 
-def test_update_empty_fields_are_left_unchanged(vault):
+def test_update_none_username_and_empty_password_are_left_unchanged(vault):
     vault.add("github", "keep", "keep")
-    vault.update("github", "", "")  # blank means "leave as-is"
+    assert vault.update("github", None, "") is False
+    assert vault.update("github", None, None) is False
     assert vault.get_password("github") == "keep"
-    assert vault.list_credentials()[0].username == "keep"
+    cred = vault.list_credentials()[0]
+    assert cred.username == "keep"
+    assert cred.updated == ""
+
+
+def test_update_empty_username_clears_username(vault):
+    vault.add("github", "me@example.com", "pw1")
+    assert vault.update("github", username="", password="") is True
+    cred = vault.list_credentials()[0]
+    assert cred.username == ""
+    assert cred.updated not in ("", "None")
+    assert vault.get_password("github") == "pw1"
+
+
+def test_update_clears_username_persists_across_reopen(tmp_path):
+    path = str(tmp_path / "vault.db")
+    v = Vault(path)
+    v.create(MASTER)
+    v.add("github", "me@example.com", "pw1")
+    assert v.update("github", username="", password="") is True
+    v.close()
+
+    v2 = Vault(path)
+    v2.open(MASTER)
+    cred = v2.list_credentials()[0]
+    assert cred.username == ""
+    assert v2.get_password("github") == "pw1"
+    v2.close()
+
+
+def test_update_identical_values_is_noop_and_preserves_updated(vault):
+    vault.add("github", "me@example.com", "pw1")
+    assert vault.update("github", username="me@example.com", password="") is False
+    assert vault.update("github", username=None, password="pw1") is False
+    assert vault.list_credentials()[0].updated == ""
+
+    assert vault.update("github", username="") is True
+    first_updated = vault.list_credentials()[0].updated
+    assert first_updated not in ("", "None")
+    assert vault.update("github", username="") is False
+    assert vault.list_credentials()[0].updated == first_updated
 
 
 def test_update_missing_raises(vault):
     with pytest.raises(CredentialNotFoundError):
         vault.update("nope", "u", "p")
+    with pytest.raises(CredentialNotFoundError):
+        vault.update("nope", None, None)
 
 
 def test_delete_removes(vault):

@@ -361,11 +361,20 @@ class Vault:
                 raise DuplicateCredentialError(
                     f"A credential named {name!r} already exists.") from exc
 
-    def update(self, name: str, username=None, password=None) -> None:
+    def update(
+        self,
+        name: str,
+        username: str | None = None,
+        password: str | None = None,
+    ) -> bool:
         """Update a credential in place.
 
-        ``username``/``password`` that are None or empty are left unchanged,
-        preserving the historical dialog behaviour.
+        Returns ``True`` if at least one field changed and was saved, or
+        ``False`` when the update was a no-op (leaving ``updated`` untouched).
+
+        ``username=None`` leaves the stored username unchanged, while
+        ``username=""`` clears it. ``password=None`` or ``""`` leaves the
+        stored password unchanged (passwords cannot be blank).
         """
         self._require_open()
         with self._as_vault_error():
@@ -374,12 +383,18 @@ class Vault:
             except DoesNotExist as exc:
                 raise CredentialNotFoundError(
                     f"No credential named {name!r}.") from exc
-            if username:
+            changed = False
+            if username is not None and username != (entry.username or ""):
                 entry.username = username
-            if password:
+                changed = True
+            if password and password != entry.password:
                 entry.password = password
+                changed = True
+            if not changed:
+                return False
             entry.updated = datetime.datetime.now()
             entry.save()
+            return True
 
     def delete(self, name: str) -> None:
         """Delete a credential. Raises CredentialNotFoundError if absent."""
