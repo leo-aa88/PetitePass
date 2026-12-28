@@ -7,10 +7,10 @@ requires-python = ">=3.10"
 license = { text = "GPL-3.0-or-later" }
 authors = [{ name = "Leonardo Araujo", email = "leonardo.aa88@gmail.com" }]
 dependencies = [
-    "PyQt5==5.15.11",
-    "peewee==4.5.3",
+    "PyQt5==5.15.12",
+    "peewee==4.5.4",
     "platformdirs==4.12.4",
-    "sqlcipher3==0.6.5",
+    "sqlcipher3==0.7.0",
     "zxcvbn==4.5.0",
 ]
 
