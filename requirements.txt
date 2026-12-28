@@ -2,10 +2,10 @@
 # (The previous file was a committed `pip freeze` of ~40 packages including
 #  NumPy, Numba, gTTS, pydub, requests and matplotlib's font stack, none of
 #  which the application imports.)
-PyQt5==5.15.11
-peewee==4.5.3
+PyQt5==5.15.12
+peewee==4.5.4
 platformdirs==4.12.4
 # sqlcipher3 (not sqlcipher3-binary): ships prebuilt wheels for Linux, macOS,
 # and Windows. sqlcipher3-binary is Linux-x86_64 only.
-sqlcipher3==0.6.5
+sqlcipher3==0.7.0
 zxcvbn==4.5.0
