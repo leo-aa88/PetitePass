@@ -22,7 +22,10 @@ os.environ["WIN_PD_OVERRIDE_LOCAL_APPDATA"] = _DATA
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from PyQt5.QtWidgets import QApplication, QMessageBox  # noqa: E402
+from PyQt5.QtCore import QEvent, QPointF, Qt, QTimer  # noqa: E402
+from PyQt5.QtGui import QMouseEvent  # noqa: E402
+from PyQt5.QtTest import QTest  # noqa: E402
+from PyQt5.QtWidgets import QApplication, QLineEdit, QMessageBox  # noqa: E402
 
 # Stub modal dialogs so slots don't block waiting for a human.
 QMessageBox.information = staticmethod(lambda *a, **k: QMessageBox.Ok)
@@ -37,6 +40,7 @@ from petitepass.gui.deletePasswordDialog import DeletePasswordDialog  # noqa: E4
 from petitepass.gui.mainWindow import MainWindow  # noqa: E402
 from petitepass.gui.modifyMasterPasswordDialog import ModifyMasterPasswordDialog  # noqa: E402
 from petitepass.gui.passwordDialog import PasswordDialog  # noqa: E402
+from petitepass.gui.updatePasswordDialog import UpdatePasswordDialog  # noqa: E402
 
 MASTER = "correct horse battery staple 7"
 NEW_MASTER = "an even longer new passphrase 42"
@@ -133,7 +137,9 @@ check("copy-username puts username on clipboard",
 from PyQt5.QtWidgets import QFileDialog, QInputDialog  # noqa: E402
 
 _backup = os.path.join(_TMP, "smoke-backup.db")
-QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (_backup, ""))
+_pickers = []
+QFileDialog.getSaveFileName = staticmethod(
+    lambda *a, **k: _pickers.append(k.get("options")) or (_backup, ""))
 win.backupVault()
 check("backup file was written", os.path.exists(_backup))
 
@@ -145,11 +151,14 @@ _pd.savePassword()
 check("second entry added before restore",
       {c.name for c in VAULT.list_credentials()} == {"github", "gitlab"})
 
-QFileDialog.getOpenFileName = staticmethod(lambda *a, **k: (_backup, ""))
+QFileDialog.getOpenFileName = staticmethod(
+    lambda *a, **k: _pickers.append(k.get("options")) or (_backup, ""))
 QInputDialog.getText = staticmethod(lambda *a, **k: (MASTER, True))
 win.restoreVault()
 check("restore reverts vault to backup contents",
       {c.name for c in VAULT.list_credentials()} == {"github"})
+check("backup and restore use Qt's own pickers, which auto-lock can close",
+      _pickers == [QFileDialog.DontUseNativeDialog] * 2)
 
 # 7. Rekey through the real dialog slot, then reopen with the new master.
 mm = ModifyMasterPasswordDialog(win)
@@ -171,13 +180,80 @@ VAULT.open(NEW_MASTER)
 check("new master opens; data survived",
       Password.get(Password.name == "github").password == "s3cr'et\"\\pw")
 
-# 8. Delete (auto-confirmed) removes the row.
+# 8. A short sentinel interval makes a reset to the full timeout observable
+#    without sleeping or comparing wall-clock times.
+win.show()
+app.processEvents()
+idle = win.inactivityTimer
+full_interval = idle.interval()
+outside = QLineEdit()
+idle.start(1000)
+QTest.keyClicks(outside, "x")
+QTest.mouseClick(outside, Qt.LeftButton)
+check("input outside the vault window leaves the timer alone", idle.interval() == 1000)
+idle.start(1000)
+win.searchField.setMouseTracking(True)
+app.sendEvent(win.searchField, QMouseEvent(
+    QEvent.MouseMove, QPointF(1, 1), Qt.NoButton, Qt.NoButton, Qt.NoModifier))
+check("mouse movement does not extend the session", idle.interval() == 1000)
+QTest.keyClicks(win.searchField, "g")
+check("typing in search resets the timer", idle.interval() == full_interval)
+idle.start(1000)
+QTest.mouseClick(win.table.cellWidget(0, 5), Qt.LeftButton)
+check("a credential button resets the timer", idle.interval() == full_interval)
+win.copyToClipboard("github")
+check("password revealed and copied before expiry",
+      win.table.item(0, 2).text() == app.clipboard().text() == VAULT.get_password("github"))
+
+# 9. Expire inside two real nested event loops. Bound the test even if a
+#    regression leaves one or both dialogs waiting for a human.
+edit = UpdatePasswordDialog(win, name="github")
+message = QMessageBox(QMessageBox.Warning, "Warning", "Test", QMessageBox.Ok, edit)
+db = Password._meta.database
+events = []
+win.locked.connect(lambda: events.append("locked"))
+watchdog = QTimer()
+watchdog.setSingleShot(True)
+watchdog.timeout.connect(lambda: events.append("timeout"))
+watchdog.timeout.connect(message.reject)
+watchdog.timeout.connect(edit.reject)
+
+
+def open_message():
+    idle.start(1000)
+    QTest.keyClicks(edit.passwordField, "draft")
+    check("typing in a dialog resets the timer", idle.interval() == full_interval)
+    idle.start(10)
+    message.exec_()
+    events.append("message returned")
+
+
+watchdog.start(3000)
+QTimer.singleShot(0, open_message)
+edit.exec_()
+events.append("edit returned")
+watchdog.stop()
+app.processEvents()
+check("nested dialogs unwind before returning to login",
+      events == ["message returned", "edit returned", "locked"])
+check("auto-lock drops the draft password", edit.passwordField.text() == "")
+check("auto-lock re-masks the revealed password", win.table.item(0, 2).text() == "\u2022" * 8)
+check("auto-lock clears our clipboard", app.clipboard().text() == "")
+check("modal auto-lock closes the real vault", not VAULT.is_open and db.is_closed())
+QTest.keyClicks(win.searchField, "x")
+check("input cannot restart a locked session", not idle.isActive())
+if not VAULT.is_open:
+    VAULT.open(NEW_MASTER)
+check("the draft was not saved", VAULT.get_password("github") == "s3cr'et\"\\pw")
+win = MainWindow()
+
+# 10. Delete (auto-confirmed) removes the row.
 dd = DeletePasswordDialog(win)
 dd.nameField.setText("github")
 dd.deletePassword()
 check("delete removes record", Password.select().count() == 0)
 
-# 9. Auto-lock must emit `locked` AND actually close the vault (no modal open).
+# 11. Auto-lock must emit `locked` AND actually close the vault (no modal open).
 _locked = {"v": False}
 win.locked.connect(lambda: _locked.__setitem__("v", True))
 win._on_inactivity()

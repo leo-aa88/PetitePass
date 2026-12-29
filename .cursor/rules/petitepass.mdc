@@ -42,7 +42,7 @@ threat model / invariants in [docs/DESIGN.md](../../docs/DESIGN.md).
 - **Never load password ciphertext to render the list** (`list_credentials`
   selects non-password columns).
 
-These are the security core; the full set of 12 invariants is in DESIGN §16.
+These are the security core; the full set of 13 invariants is in DESIGN §16.
 Weigh any new feature against the non-goals (DESIGN §2) and the
 feature-admission checklist (DESIGN §4) — declining a feature is a normal outcome.
 

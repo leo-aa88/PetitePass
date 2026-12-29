@@ -415,8 +415,10 @@ Plaintext secrets are handled on a need-to-touch basis.
 - Copied passwords are auto-cleared after a fixed delay, and only if the clipboard
   still holds the value PetitePass placed there (so a value the user copied
   afterward is never wiped).
-- Auto-lock (a fixed inactivity timeout) closes the vault, re-masks any revealed
-  cells, and clears the clipboard.
+- After five minutes without a key press, click or scroll in the vault window or
+  its dialogs, auto-lock dismisses open dialogs, re-masks revealed cells, clears
+  the clipboard if it still holds a password from a Copy button and closes the
+  vault.
 
 **Design requirements.**
 
@@ -621,3 +623,6 @@ tests pass:
 12. **No dishonest guarantees.** Documentation and UI must not claim protections the
     implementation and runtime cannot actually provide (e.g. defeating a compromised
     host, or guaranteed memory zeroization in Python).
+13. **Finite idle session lifetime.** An unlocked vault closes after a bounded
+    period without genuine PetitePass interaction. No open dialog defers this
+    indefinitely.
