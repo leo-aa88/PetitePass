@@ -76,30 +76,48 @@ class MainWindow(QWidget):
         self.inactivityTimer.setSingleShot(True)
         self.inactivityTimer.timeout.connect(self._on_inactivity)
         self.inactivityTimer.start(_AUTOLOCK_MS)
-        QApplication.instance().installEventFilter(self)
+        self._watch_activity(self)
+
+    def _watch_activity(self, widget):
+        # Child widgets (e.g. line edits) can consume input before it reaches
+        # their parent. Watch only this window's tree, including new dialogs.
+        widget.installEventFilter(self)
+        for child in widget.findChildren(QWidget):
+            child.installEventFilter(self)
 
     def eventFilter(self, obj, event):
-        if event.type() in (QEvent.MouseButtonPress, QEvent.KeyPress,
-                             QEvent.MouseMove, QEvent.Wheel):
-            self.inactivityTimer.start(_AUTOLOCK_MS)  # reset on activity
+        if event.type() == QEvent.ChildAdded and isinstance(event.child(), QWidget):
+            self._watch_activity(event.child())
+        elif event.type() in (QEvent.MouseButtonPress, QEvent.KeyPress, QEvent.Wheel):
+            if self.inactivityTimer.isActive():
+                self.inactivityTimer.start(_AUTOLOCK_MS)
         return super().eventFilter(obj, event)
 
     def _on_inactivity(self):
-        # Never tear the window down while a modal dialog (copy/backup/restore/
-        # update/file dialog) is on the stack -- that would destroy the dialog's
-        # parent under its nested event loop. Defer the lock until it closes.
-        if QApplication.activeModalWidget() is not None:
-            self.inactivityTimer.start(_AUTOLOCK_MS)
-            return
-        self._lock()
+        self.inactivityTimer.stop()
+        # Reject inside out, including a message box over an edit dialog.
+        # Even hidden dialogs can still be owned by this window.
+        dismissed = False
+        for menu in self.findChildren(QMenu):
+            if menu.isVisible():
+                menu.close()
+                dismissed = True
+        for dialog in reversed(self.findChildren(QDialog)):
+            for field in dialog.findChildren(QLineEdit):
+                field.setText("")  # also discard undo history
+            if dialog.isVisible():
+                dialog.reject()
+                dismissed = True
+        if dismissed:
+            # Let exec_() calls return before the login handler replaces their
+            # parent. No input can restart the expired session in the meantime.
+            self.setEnabled(False)
+            QTimer.singleShot(0, self._lock)
+        else:
+            self._lock()
 
     def _lock(self):
-        # Actually lock: stop timers, detach the app-wide filter, clear the
-        # clipboard, re-mask any revealed passwords, CLOSE the vault, and hand
-        # control back for re-authentication.
-        self.inactivityTimer.stop()
         self.timer.stop()
-        QApplication.instance().removeEventFilter(self)
         self.clear_clipboard()
         for row in range(self.table.rowCount()):
             self._set_readonly(row, _COL_PW, _MASK)
@@ -146,9 +164,11 @@ class MainWindow(QWidget):
     # -- backup / restore --------------------------------------------------
 
     def backupVault(self):
+        # Auto-lock must be able to close this. reject() does not close a native
+        # picker shown through a Linux desktop portal, so use Qt's own.
         path, _ = QFileDialog.getSaveFileName(
             self, "Save encrypted vault backup", "petitepass-backup.db",
-            "Vault backup (*.db);;All files (*)")
+            "Vault backup (*.db);;All files (*)", options=QFileDialog.DontUseNativeDialog)
         if not path:
             return
         try:
@@ -162,7 +182,7 @@ class MainWindow(QWidget):
     def restoreVault(self):
         path, _ = QFileDialog.getOpenFileName(
             self, "Restore vault from backup", "",
-            "Vault backup (*.db);;All files (*)")
+            "Vault backup (*.db);;All files (*)", options=QFileDialog.DontUseNativeDialog)
         if not path:
             return
         confirm = QMessageBox.question(

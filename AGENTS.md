@@ -33,7 +33,7 @@ The pytest suite links against **real SQLCipher** (`sqlcipher3`, which ships cro
 
 ## Non-negotiable invariants
 
-These are also listed in [docs/DESIGN.md §16](docs/DESIGN.md#16-invariants-do-not-regress) (12 in total; the subset below is the day-to-day core). A change that breaks one is a security regression even if CI is green:
+These are also listed in [docs/DESIGN.md §16](docs/DESIGN.md#16-invariants-do-not-regress) (13 in total; the subset below is the day-to-day core). A change that breaks one is a security regression even if CI is green:
 
 1. **Authentication = decryption.** A session is valid only if the vault decrypts *and* the `password` table is present. Never reintroduce a sidecar verifier.
 2. **Safe key path; no hand-built PRAGMA.** Key material reaches SQLCipher only through a reviewed, injection-safe keying path. Today that is peewee's escaping `passphrase=` / `rekey()` API. Never interpolate key material into SQL yourself — e.g. `execute_sql(f"PRAGMA key = '{...}'")`. (A future raw-key vault format would need its own reviewed path; see DESIGN §7 and invariant 2.)
@@ -43,7 +43,7 @@ These are also listed in [docs/DESIGN.md §16](docs/DESIGN.md#16-invariants-do-n
 6. **GUI never touches the ORM.** All credential access goes through `VAULT.*`. The GUI catches `VaultError` (and subclasses) only; the service translates every peewee `DatabaseError` into `VaultError`.
 7. **Don't load ciphertext to draw the list.** `list_credentials()` selects non-password columns only.
 
-(These seven are the security core; the full set of 12 is in [docs/DESIGN.md §16](docs/DESIGN.md#16-invariants-do-not-regress) and includes offline-only operation, no secondary auth oracle, no silent data loss, and no dishonest guarantees.)
+(These seven are the security core; the full set of 13 is in [docs/DESIGN.md §16](docs/DESIGN.md#16-invariants-do-not-regress) and includes offline-only operation, no secondary auth oracle, no silent data loss, and no dishonest guarantees.)
 
 ## Scope: prefer saying no
 

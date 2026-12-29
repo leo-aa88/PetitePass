@@ -82,7 +82,9 @@ Under the hood this rekeys the entire database on a verified copy and swaps it i
 
 ## 9. Auto-lock
 
-After a period of inactivity, PetitePass closes the vault, clears the clipboard, re-masks any revealed passwords, and returns you to the login screen. Unlock again with your master password to continue.
+PetitePass locks after five minutes without typing, clicking or scrolling in the vault window or its dialogs. Moving the pointer alone does not reset the timer. **Open dialogs close and unsaved edits are discarded.**
+
+PetitePass closes the vault, clears the clipboard if it still holds a password from a **Copy** button, hides any revealed passwords and returns you to the login screen. Unlock again with your master password to continue.
 
 ## 10. Troubleshooting
 
